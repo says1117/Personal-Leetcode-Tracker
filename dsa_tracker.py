@@ -24,6 +24,7 @@ Usage:
 Progress is saved next to this file in progress.json.
 """
 import difflib
+import html as html_lib
 import json
 import os
 import re
@@ -36,6 +37,7 @@ PROGRESS_FILE = os.path.join(HERE, "progress.json")
 LC = "https://leetcode.com/problems/"
 NC = "https://neetcode.io/problems/"
 NEETCODE = "https://neetcode.io/practice"
+GRAPHQL_URL = "https://leetcode.com/graphql"
 
 # leetcode-slug -> neetcode.io problem slug (from NeetCode's own dataset).
 NC_SLUG = {
@@ -183,7 +185,7 @@ SOLVED_FROM_REPO = {
 ALIASES = {
     "contains-duplicate": ["Contains Duplicate", "Duplicate Integer"],
     "valid-anagram": ["Valid Anagram", "Is Anagram"],
-    "two-sum": ["Two Sum"],
+    "two-sum": ["Two Sum", "Two Integer Sum"],
     "group-anagrams": ["Group Anagrams", "Anagram Groups"],
     "top-k-frequent-elements": ["Top K Frequent Elements", "Top K Elements in List"],
     "valid-sudoku": ["Valid Sudoku"],
@@ -202,15 +204,17 @@ ALIASES = {
         ["Longest Substring Without Repeating Characters",
          "Longest Substring Without Duplicates"],
     "longest-repeating-character-replacement":
-        ["Longest Repeating Character Replacement"],
+        ["Longest Repeating Character Replacement",
+         "Longest Repeating Substring With Replacement"],
     "valid-parentheses": ["Valid Parentheses", "Validate Parentheses"],
     "min-stack": ["Min Stack", "Minimum Stack"],
     "daily-temperatures": ["Daily Temperatures"],
     "binary-search": ["Binary Search"],
     "find-minimum-in-rotated-sorted-array":
         ["Find Minimum in Rotated Sorted Array"],
-    "search-in-rotated-sorted-array": ["Search in Rotated Sorted Array"],
-    "reverse-linked-list": ["Reverse Linked List"],
+    "search-in-rotated-sorted-array": ["Search in Rotated Sorted Array",
+                                       "Find Target in Rotated Sorted Array"],
+    "reverse-linked-list": ["Reverse Linked List", "Reverse a Linked List"],
     "merge-two-sorted-lists": ["Merge Two Sorted Lists",
                                "Merge Two Sorted Linked Lists"],
     "linked-list-cycle": ["Linked List Cycle", "Linked List Cycle Detection"],
@@ -218,7 +222,7 @@ ALIASES = {
     "remove-nth-node-from-end-of-list": ["Remove Nth Node From End of List",
                                          "Remove Node From End of Linked List"],
     "lru-cache": ["LRU Cache", "Design LRU Cache"],
-    "invert-binary-tree": ["Invert Binary Tree"],
+    "invert-binary-tree": ["Invert Binary Tree", "Invert a Binary Tree"],
     "maximum-depth-of-binary-tree": ["Maximum Depth of Binary Tree",
                                      "Depth of Binary Tree"],
     "diameter-of-binary-tree": ["Diameter of Binary Tree", "Binary Tree Diameter"],
@@ -400,6 +404,59 @@ def next_problems(n=1, solved=None):
     if solved is None:
         solved = load_solved()
     return [p for p in PROBLEMS if p["slug"] not in solved][:max(1, n)]
+
+
+def remaining_topics(solved=None):
+    """Topics in roadmap order that still have unsolved problems, with counts."""
+    if solved is None:
+        solved = load_solved()
+    out = []
+    for t in ROADMAP:
+        tot = sum(1 for p in PROBLEMS if p["topic"] == t)
+        done = sum(1 for p in PROBLEMS if p["topic"] == t and p["slug"] in solved)
+        if done < tot:
+            out.append({"topic": t, "done": done, "total": tot})
+    return out
+
+
+def _html_to_text(content):
+    """Strip a LeetCode question's HTML content down to plain description text."""
+    content = content.split('<strong class="example">')[0]  # drop worked examples
+    content = re.sub(r"<sup>(.*?)</sup>", r"^\1", content)
+    content = re.sub(r"<br\s*/?>", "\n", content)
+    content = re.sub(r"</(p|li|div)>", "\n", content)
+    content = re.sub(r"<[^>]+>", "", content)
+    content = html_lib.unescape(content).replace("\xa0", " ")
+    content = re.sub(r"[ \t]+", " ", content)
+    content = re.sub(r"\n[ \t]*\n+", "\n\n", content)
+    return content.strip()
+
+
+def fetch_question_details(slug):
+    """Best-effort fetch of a problem's description/tags/acceptance from LeetCode.
+    Returns None if the network call fails (e.g. offline)."""
+    payload = {
+        "query": "query questionData($titleSlug: String!) { question(titleSlug: $titleSlug) "
+                 "{ content topicTags { name } stats } }",
+        "variables": {"titleSlug": slug},
+    }
+    req = urllib.request.Request(
+        GRAPHQL_URL,
+        data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json", "User-Agent": "dsa-tracker"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=6) as r:
+            q = json.load(r)["data"]["question"]
+        stats = json.loads(q.get("stats") or "{}")
+        return {
+            "description": _html_to_text(q.get("content") or ""),
+            "tags": [t["name"] for t in q.get("topicTags", [])],
+            "acceptance": stats.get("acRate"),
+        }
+    except (urllib.error.URLError, TimeoutError, ValueError, OSError,
+            KeyError, TypeError):
+        return None
 
 
 # ---- commands --------------------------------------------------------------
