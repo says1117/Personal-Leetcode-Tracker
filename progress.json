@@ -1,0 +1,16 @@
+{
+  "solved_slugs": [
+    "3sum",
+    "container-with-most-water",
+    "find-minimum-in-rotated-sorted-array",
+    "longest-consecutive-sequence",
+    "max-area-of-island",
+    "number-of-islands",
+    "product-of-array-except-self",
+    "top-k-frequent-elements",
+    "two-sum-ii-input-array-is-sorted",
+    "valid-palindrome",
+    "valid-parentheses",
+    "valid-sudoku"
+  ]
+}
